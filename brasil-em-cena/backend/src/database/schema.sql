@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS sugestoes (
     titulo_filme TEXT NOT NULL,
     ano INTEGER,
     justificativa TEXT NOT NULL DEFAULT '',
+    eixo TEXT,
     status TEXT NOT NULL DEFAULT 'pendente'
         CHECK (status IN ('pendente', 'aprovada', 'recusada')),
     usuario_id INTEGER NOT NULL,

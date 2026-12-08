@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { enviarSugestao, listarEixos } from "../services/api.js";
 import Mensagem from "../components/Mensagem.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 
 export default function Sugerir() {
+  const { usuario, sair } = useAuth();
   const [eixos, setEixos] = useState([]);
   const [form, setForm] = useState({ titulo_filme: "", eixo: "", justificativa: "" });
   const [resultado, setResultado] = useState(null);
+  const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
     listarEixos().then(setEixos).catch(() => {});
@@ -17,13 +21,40 @@ export default function Sugerir() {
 
   async function enviar(e) {
     e.preventDefault();
+    setEnviando(true);
+    setResultado(null);
+
     try {
       await enviarSugestao(form);
       setResultado({ tipo: "sucesso", texto: "Sugestão enviada! Obrigado por contribuir." });
       setForm({ titulo_filme: "", eixo: "", justificativa: "" });
     } catch (err) {
+      if (err.status === 401) {
+        // token expirado ou inválido: encerra a sessão e pede novo login
+        sair();
+        return;
+      }
       setResultado({ tipo: "erro", texto: err.message });
+    } finally {
+      setEnviando(false);
     }
+  }
+
+  // Visitante (sem login): não vê o formulário
+  if (!usuario) {
+    return (
+      <div className="container secao estreito">
+        <h1>Sugerir um filme</h1>
+        <Mensagem tipo="aviso">
+          Para sugerir um filme você precisa ter uma conta e estar logado.
+        </Mensagem>
+        <p>
+          <Link to="/login" state={{ from: "/sugerir" }}>Entrar</Link>
+          {" "}ou{" "}
+          <Link to="/cadastro">criar uma conta</Link>.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -35,7 +66,7 @@ export default function Sugerir() {
 
       <form onSubmit={enviar} className="formulario">
         <label>Título do filme
-          <input className="campo" name="titulo_filme" value={form.titulo_filme} onChange={mudar} required />
+          <input className="campo" name="titulo_filme" value={form.titulo_filme} onChange={mudar} required maxLength={200} />
         </label>
         <label>Eixo temático
           <select className="campo" name="eixo" value={form.eixo} onChange={mudar}>
@@ -44,9 +75,11 @@ export default function Sugerir() {
           </select>
         </label>
         <label>Por que ele combina com o tema?
-          <textarea className="campo" name="justificativa" rows="4" value={form.justificativa} onChange={mudar} />
+          <textarea className="campo" name="justificativa" rows="4" maxLength={1000} value={form.justificativa} onChange={mudar} />
         </label>
-        <button className="botao" type="submit">Enviar sugestão</button>
+        <button className="botao" type="submit" disabled={enviando}>
+          {enviando ? "Enviando..." : "Enviar sugestão"}
+        </button>
       </form>
     </div>
   );

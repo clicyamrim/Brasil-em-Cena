@@ -11,7 +11,10 @@ const authRoutes = require('./src/routes/authRoutes');
 const usuarioRoutes = require('./src/routes/usuarioRoutes');
 
 // Conexão com o banco de dados
-require('./src/database/db');
+const db = require('./src/database/db');
+
+// Middleware que exige login (token JWT)
+const autenticar = require('./src/middlewares/autenticar');
 
 const app = express(); // <--- O 'app' nasce aqui!
 
@@ -285,56 +288,93 @@ app.get('/api/filmes/:slug', (req, res) => {
   res.json(filme);
 });
 
-// ----------------------------------
-// ROTAS DE SUGESTÕES
-// ----------------------------------
-
-// POST - Enviar sugestão
-// Temporariamente mantida sem autenticação.
-// Precisará ser protegida antes da publicação.
-const sugestoes = [];
-
-app.post('/api/sugestoes', (req, res) => {
+// POST - Enviar sugestão (somente usuário logado)
+app.post('/api/sugestoes', autenticar, (req, res) => {
   const { titulo_filme, eixo, justificativa } = req.body;
 
-  if (!titulo_filme || typeof titulo_filme !== 'string') {
-    return res.status(400).json({
-      erro: 'Informe o título do filme.'
-    });
+  if (typeof titulo_filme !== 'string' || !titulo_filme.trim()) {
+    return res.status(400).json({ erro: 'Informe o título do filme.' });
+  }
+
+  if (titulo_filme.trim().length > 200) {
+    return res.status(400).json({ erro: 'O título do filme é muito longo.' });
   }
 
   if (eixo && !eixos.some((e) => e.slug === eixo)) {
+    return res.status(400).json({ erro: 'Eixo inválido.' });
+  }
+
+  if (justificativa !== undefined && typeof justificativa !== 'string') {
+    return res.status(400).json({ erro: 'Justificativa inválida.' });
+  }
+
+  if (justificativa && justificativa.length > 1000) {
     return res.status(400).json({
-      erro: 'Eixo inválido.'
+      erro: 'A justificativa deve ter no máximo 1000 caracteres.'
     });
   }
 
-  const novaSugestao = {
-    id: sugestoes.length + 1,
-    titulo_filme: titulo_filme.trim(),
-    eixo: eixo || null,
-    justificativa: justificativa || '',
-    status: 'pendente'
-  };
+  try {
+    const resultado = db.prepare(`
+      INSERT INTO sugestoes (titulo_filme, eixo, justificativa, usuario_id)
+      VALUES (?, ?, ?, ?)
+    `).run(
+      titulo_filme.trim(),
+      eixo || null,
+      (justificativa || '').trim(),
+      req.usuario.id
+    );
 
-  sugestoes.push(novaSugestao);
+    const novaSugestao = db.prepare(`
+      SELECT id, titulo_filme, eixo, justificativa, status, usuario_id
+      FROM sugestoes
+      WHERE id = ?
+    `).get(Number(resultado.lastInsertRowid));
 
-  res.status(201).json({
-    mensagem: 'Sugestão enviada com sucesso!',
-    sugestao: novaSugestao
-  });
+    return res.status(201).json({
+      mensagem: 'Sugestão enviada com sucesso!',
+      sugestao: novaSugestao
+    });
+  } catch (erro) {
+    if (erro.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
+      return res.status(401).json({
+        erro: 'Sua conta não foi encontrada. Faça login novamente.'
+      });
+    }
+
+    console.error(erro);
+
+    return res.status(500).json({
+      erro: 'Não foi possível salvar a sugestão.'
+    });
+  }
 });
 
-// GET - Listar sugestões
-// Temporariamente mantida sem autenticação.
-// Não utilizar assim em produção.
-app.get('/api/sugestoes', (req, res) => {
-  res.json(sugestoes);
-});
+// GET - Listar sugestões (somente usuário logado)
+// Admin vê todas; usuário comum vê apenas as próprias.
+app.get('/api/sugestoes', autenticar, (req, res) => {
+  const colunas = `
+    s.id, s.titulo_filme, s.eixo, s.justificativa, s.status,
+    s.usuario_id, u.nome AS usuario_nome
+  `;
 
-// ----------------------------------
-// TRATAMENTO DE ROTAS NÃO ENCONTRADAS
-// ----------------------------------
+  const lista = req.usuario.tipo === 'admin'
+    ? db.prepare(`
+        SELECT ${colunas}
+        FROM sugestoes s
+        JOIN usuarios u ON u.id = s.usuario_id
+        ORDER BY s.id DESC
+      `).all()
+    : db.prepare(`
+        SELECT ${colunas}
+        FROM sugestoes s
+        JOIN usuarios u ON u.id = s.usuario_id
+        WHERE s.usuario_id = ?
+        ORDER BY s.id DESC
+      `).all(req.usuario.id);
+
+  res.json(lista);
+});
 
 app.use((req, res) => {
   res.status(404).json({

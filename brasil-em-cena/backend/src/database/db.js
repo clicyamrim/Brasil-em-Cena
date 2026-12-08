@@ -13,5 +13,9 @@ const caminhoSchema = path.join(__dirname, 'schema.sql');
 const schema = fs.readFileSync(caminhoSchema, 'utf8');
 
 db.exec(schema);
+const colunasSugestoes = db.prepare('PRAGMA table_info(sugestoes)').all();
+if (!colunasSugestoes.some((coluna) => coluna.name === 'eixo')) {
+  db.exec('ALTER TABLE sugestoes ADD COLUMN eixo TEXT');
+}
 
 module.exports = db;

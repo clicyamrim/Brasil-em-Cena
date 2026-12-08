@@ -629,3 +629,24 @@ textarea:focus-visible {
   }
 }
 
+.menu .menu-usuario {
+  color: rgba(255,255,255,.78);
+  font-size: .94rem;
+  font-weight: 600;
+}
+
+.menu button.botao-sair {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: .94rem;
+  background: var(--amarelo);
+  color: var(--verde-escuro);
+  padding: .65rem 1.35rem;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.menu button.botao-sair:hover {
+  background: #ffe17a;
+}
