@@ -1,4 +1,4 @@
-const API = "https://brasil-em-cena.onrender.com";
+const API = "http://localhost:3000/api";
 
 async function pedir(url, opcoes) {
   let resposta;
